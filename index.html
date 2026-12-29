@@ -680,7 +680,7 @@
 
     <script>
         // ==================== 雲端 API 設定 ====================
-        const GAS_URL = 'YOUR_GAS_WEB_APP_URL'; // <-- 請貼上您的 Google Apps Script Web App URL
+        const GAS_URL = 'https://script.google.com/macros/s/AKfycbyqFrO_f9Yjf-EmX96_mYL8IciJ79Bqpr_0F3HLXb4M7jfqUlYRDWaKrawPxxC6FT5y/exec'; // <-- 請貼上您的 Google Apps Script Web App URL
 
         // ==================== 資料初始化與設定 ====================
         const STORAGE_COMPANIES = 'receipt_app_companies_v4';
@@ -716,7 +716,7 @@
 
         // ==================== Google Sheet 雙向同步 ====================
         async function syncFromCloud(showMsg = false) {
-            if (!GAS_URL || GAS_URL.includes('YOUR_GAS_WEB_APP_URL')) {
+            if (!GAS_URL || GAS_URL.includes('https://script.google.com/macros/s/AKfycbyqFrO_f9Yjf-EmX96_mYL8IciJ79Bqpr_0F3HLXb4M7jfqUlYRDWaKrawPxxC6FT5y/exec')) {
                 if (showMsg) showToast('尚未設定 GAS_URL，請先貼上部署網址', 'error');
                 return;
             }
@@ -742,7 +742,7 @@
         }
 
         async function postToCloud(payload) {
-            if (!GAS_URL || GAS_URL.includes('YOUR_GAS_WEB_APP_URL')) return;
+            if (!GAS_URL || GAS_URL.includes('https://script.google.com/macros/s/AKfycbyqFrO_f9Yjf-EmX96_mYL8IciJ79Bqpr_0F3HLXb4M7jfqUlYRDWaKrawPxxC6FT5y/exec')) return;
             try {
                 await fetch(GAS_URL, {
                     method: 'POST',
