@@ -420,7 +420,7 @@
                         </div>
                         <div>
                             <h3 class="font-bold text-maillard-900 text-sm">Google Sheets 同步設定</h3>
-                            <p class="text-xs text-maillard-600 mt-0.5">填入 Google Apps Script Web App 網址後，同仁送出時會同步寫入雲端試算表；未填寫則僅存於本機。</p>
+                            <p class="text-xs text-maillard-600 mt-0.5">全體同仁共用同一個雲端資料庫；網址由網站管理者統一設定。</p>
                         </div>
                     </div>
                     <button type="button" onclick="lockBackend()" class="bg-maillard-100 hover:bg-maillard-200 text-maillard-800 text-xs font-semibold px-3 py-1.5 rounded-lg border border-maillard-300 self-start sm:self-auto flex items-center gap-1">
@@ -429,11 +429,11 @@
                     </button>
                 </div>
                 <div class="flex flex-col sm:flex-row gap-2.5">
-                    <input type="url" id="webhook-url-input" placeholder="https://script.google.com/macros/s/xxxxx/exec"
+                    <input type="url" id="webhook-url-input" placeholder="雲端 API 網址請由網站管理者統一設定" readonly
                         class="flex-1 rounded-lg border border-maillard-300 px-3 py-2 text-xs font-mono focus:ring-2 focus:ring-maillard-500 outline-none bg-maillard-50">
-                    <button type="button" onclick="saveWebhookUrl()" class="bg-maillard-800 hover:bg-maillard-700 text-white text-xs font-bold px-4 py-2 rounded-lg transition flex items-center gap-1 justify-center">
+                    <button type="button" onclick="showToast('請在網站程式 CLOUD_API_URL 設定共用網址', 'info')" class="bg-maillard-800 hover:bg-maillard-700 text-white text-xs font-bold px-4 py-2 rounded-lg transition flex items-center gap-1 justify-center">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
-                        儲存同步網址
+                        設定說明
                     </button>
                 </div>
             </div>
@@ -633,7 +633,9 @@
         const STORAGE_COMPANIES = 'exec_income_companies_v1';
         const STORAGE_REPORTS   = 'exec_income_reports_v1';
         const STORAGE_WEBHOOK   = 'exec_income_webhook_v1';
-        const BACKEND_PASSWORD  = '1026';
+        const CLOUD_API_URL = 'https://script.google.com/macros/s/AKfycbyjlinR7rbr0srrDZxfgKJmxJFn2BFYc1PY8ogBHuhVQ4_LSiFVb4jOBq0A8iMwGLjk/exec';
+        let adminToken = '';
+        const BACKEND_PASSWORD  = ''; // 後台密碼改由伺服器驗證
 
         const DEFAULT_COMPANIES = [
             { taxId: '24681357', name: '銀座不動產經紀有限公司' },
@@ -681,22 +683,19 @@
             };
         }
 
-        function loadStorage() {
+        async function loadStorage() {
+            companies = [...DEFAULT_COMPANIES];
+            reports = [];
+            webhookUrl = CLOUD_API_URL.startsWith('https://') ? CLOUD_API_URL : '';
             try {
-                const savedComp = localStorage.getItem(STORAGE_COMPANIES);
-                companies = savedComp ? JSON.parse(savedComp) : [...DEFAULT_COMPANIES];
-                if (!savedComp) localStorage.setItem(STORAGE_COMPANIES, JSON.stringify(companies));
-
-                const savedRep = localStorage.getItem(STORAGE_REPORTS);
-                reports = savedRep ? JSON.parse(savedRep) : [];
-
-                webhookUrl = localStorage.getItem(STORAGE_WEBHOOK) || '';
-            } catch (e) {
-                companies = [...DEFAULT_COMPANIES];
-                reports = [];
-                webhookUrl = '';
-            }
+                if (webhookUrl) {
+                    const r = await fetch(webhookUrl + '?action=companies');
+                    const d = await r.json();
+                    if (d.success && Array.isArray(d.companies)) companies = d.companies;
+                }
+            } catch (err) { console.warn('雲端公司資料讀取失敗', err); }
             updateSyncPill();
+            lookupTaxId();
         }
 
         function updateSyncPill() {
@@ -744,8 +743,7 @@
                 tabBack.className  = 'px-4 py-1.5 rounded-md text-sm font-semibold transition bg-maillard-300 text-maillard-950 shadow-sm flex items-center gap-1.5';
                 tabFront.className = 'px-4 py-1.5 rounded-md text-sm font-semibold transition text-maillard-200 hover:text-white flex items-center gap-1.5';
                 document.getElementById('webhook-url-input').value = webhookUrl;
-                renderCompanies();
-                renderReports();
+                refreshAdminData().catch(err => showToast(err.message, 'error'));
             }
         }
 
@@ -765,23 +763,48 @@
             modal.classList.remove('flex');
         }
 
-        function verifyBackendPassword(e) {
+        async function cloudPost(payload) {
+            if (!CLOUD_API_URL.startsWith('https://')) throw new Error('尚未設定雲端 API 網址');
+            const r = await fetch(CLOUD_API_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(payload)
+            });
+            return await r.json();
+        }
+
+        async function verifyBackendPassword(e) {
             e.preventDefault();
             const input = document.getElementById('backend-password-input');
-            if (input.value === BACKEND_PASSWORD) {
+            try {
+                const d = await cloudPost({ action: 'adminLogin', password: input.value });
+                if (!d.success || !d.token) throw new Error(d.error || '密碼錯誤');
+                adminToken = d.token;
                 isBackendAuthenticated = true;
                 closeAuthModal();
+                await refreshAdminData();
                 switchTab('backend');
-                showToast('已進入後台', 'success');
-            } else {
+                showToast('已進入管理後台', 'success');
+            } catch (err) {
                 document.getElementById('auth-error-msg').classList.remove('hidden');
                 input.value = '';
                 input.focus();
+                showToast(err.message, 'error');
             }
+        }
+
+        async function refreshAdminData() {
+            const d = await cloudPost({ action: 'adminData', token: adminToken });
+            if (!d.success) throw new Error(d.error || '讀取雲端資料失敗');
+            reports = d.reports || [];
+            companies = d.companies || [];
+            renderCompanies();
+            renderReports();
         }
 
         function lockBackend() {
             isBackendAuthenticated = false;
+            adminToken = '';
             switchTab('frontend');
             showToast('後台已鎖定', 'info');
         }
@@ -1012,25 +1035,16 @@
                 receiptDate: receiptRoc ? receiptRoc.formatted : ''
             };
 
-            reports.unshift(record);
-            localStorage.setItem(STORAGE_REPORTS, JSON.stringify(reports));
-            document.getElementById('submitted-banner').classList.remove('hidden');
-
-            if (webhookUrl) {
-                try {
-                    await fetch(webhookUrl, {
-                        method: 'POST',
-                        mode: 'no-cors',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(record)
-                    });
-                } catch (e) {
-                    console.warn('雲端同步失敗，已保留本機紀錄', e);
-                }
+            try {
+                const d = await cloudPost({ action: 'submitRecord', record });
+                if (!d.success) throw new Error(d.error || '雲端寫入失敗');
+            } catch (err) {
+                showToast('雲端寫入失敗，尚未完成送出：' + err.message, 'error');
+                return;
             }
-
+            document.getElementById('submitted-banner').classList.remove('hidden');
             populatePrintSheet(record);
-            showToast('已送出，準備列印', 'success');
+            showToast('資料已寫入雲端，準備列印', 'success');
             setTimeout(() => window.print(), 250);
         }
 
@@ -1076,20 +1090,18 @@
             `).join('') : `<tr><td colspan="3" class="px-4 py-6 text-center text-maillard-500">尚無公司資料</td></tr>`;
         }
 
-        function saveCompany(e) {
+        async function saveCompany(e) {
             e.preventDefault();
             const taxId = document.getElementById('comp-tax-id').value.trim();
-            const name  = document.getElementById('comp-name').value.trim();
-            if (!/^\d{8}$/.test(taxId)) return showToast('統一編號必須為 8 碼數字', 'error');
-            if (editingTaxId && editingTaxId !== taxId) companies = companies.filter(c => c.taxId !== editingTaxId);
-            const existing = companies.find(c => c.taxId === taxId);
-            if (existing) existing.name = name;
-            else companies.push({ taxId, name });
-            localStorage.setItem(STORAGE_COMPANIES, JSON.stringify(companies));
-            cancelEditCompany();
-            renderCompanies();
-            lookupTaxId();
-            showToast('已更新統編對照表', 'success');
+            const name = document.getElementById('comp-name').value.trim();
+            if (!/^\\d{8}$/.test(taxId)) return showToast('統一編號必須為 8 碼數字', 'error');
+            try {
+                const d = await cloudPost({ action: 'saveCompany', token: adminToken, company: { taxId, name } });
+                if (!d.success) throw new Error(d.error);
+                companies = d.companies || [];
+                cancelEditCompany(); renderCompanies(); lookupTaxId();
+                showToast('已更新雲端統編對照表', 'success');
+            } catch (err) { showToast('儲存失敗：' + err.message, 'error'); }
         }
 
         function editCompany(taxId) {
@@ -1110,11 +1122,13 @@
             document.getElementById('comp-cancel-btn').classList.add('hidden');
         }
 
-        function deleteCompany(taxId) {
-            companies = companies.filter(c => c.taxId !== taxId);
-            localStorage.setItem(STORAGE_COMPANIES, JSON.stringify(companies));
-            renderCompanies();
-            lookupTaxId();
+        async function deleteCompany(taxId) {
+            if (!confirm('確定刪除此公司統編資料？')) return;
+            try {
+                const d = await cloudPost({ action: 'deleteCompany', token: adminToken, taxId });
+                if (!d.success) throw new Error(d.error);
+                companies = d.companies || []; renderCompanies(); lookupTaxId();
+            } catch (err) { showToast('刪除失敗：' + err.message, 'error'); }
         }
 
         function renderReports() {
@@ -1151,10 +1165,14 @@
             window.print();
         }
 
-        function deleteReport(id) {
-            reports = reports.filter(r => r.id !== id);
-            localStorage.setItem(STORAGE_REPORTS, JSON.stringify(reports));
-            renderReports();
+        async function deleteReport(id) {
+            if (!confirm('確定刪除此筆回報紀錄？')) return;
+            try {
+                const d = await cloudPost({ action: 'deleteReport', token: adminToken, id });
+                if (!d.success) throw new Error(d.error);
+                reports = d.reports || []; renderReports();
+                showToast('已刪除雲端紀錄', 'success');
+            } catch (err) { showToast('刪除失敗：' + err.message, 'error'); }
         }
 
         function exportCSV() {
@@ -1187,6 +1205,7 @@
             document.getElementById('pay-cheque-date').value = rocToday;
             document.getElementById('input-receipt-date').value = rocToday;
             calculateAll();
+            if (!CLOUD_API_URL.startsWith('https://')) showToast('尚未設定雲端 API 網址', 'error');
         });
     </script>
 </body>
