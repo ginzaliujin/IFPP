@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>執行業務所得試算系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans TC"', 'sans-serif'],
+                        serif: ['"Noto Serif TC"', 'DFKai-SB', 'BiauKai', 'serif'],
+                    },
+                    colors: {
+                        maillard: {
+                            50:  '#f6f1ea',
+                            100: '#ebe1d3',
+                            200: '#d8c5ae',
+                            300: '#bfa282',
+                            400: '#a47d58',
+                            500: '#8b623f',
+                            600: '#714d31',
+                            700: '#5a3c26',
+                            800: '#432b1b',
+                            900: '#2b1b11',
+                            950: '#1c1009',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 僅供列印使用的紙本收據版面（平常隱藏，送出後才列印） */
+        #print-receipt-sheet {
+            display: none;
+        }
+        .receipt-paper {
+            font-family: 'DFKai-SB', 'BiauKai', 'Noto Serif TC', serif;
+            background-color: #ffffff;
+            color: #000000;
+            line-height: 1.85;
+        }
+        .receipt-underline {
+            display: inline-block;
+            border-bottom: 1.5px solid #000000;
+            padding: 0 8px;
+            min-height: 1.5em;
+            vertical-align: bottom;
+            text-align: center;
+            color: #000000;
+            font-weight: 600;
+        }
+        .receipt-checkbox {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 15px;
+            height: 15px;
+            border: 1.5px solid #000000;
+            margin-right: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            line-height: 1;
+            vertical-align: -2px;
+            background: #ffffff;
+            color: #000000;
+        }
+
+        /* 列印專用：無頁首頁尾、全黑、不印表單與後台 */
+        @page {
+            size: A4 portrait;
+            margin: 0;
+        }
+        @media print {
+            html, body {
+                background: #ffffff !important;
+                color: #000000 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 210mm;
+            }
+            .no-print, header, footer, #view-frontend, #view-backend, #auth-modal, #toast-container {
+                display: none !important;
+            }
+            #print-receipt-sheet {
+                display: block !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .receipt-paper, .receipt-paper * {
+                color: #000000 !important;
+                background: #ffffff !important;
+                border-color: #000000 !important;
+                box-shadow: none !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            .receipt-paper {
+                padding: 15mm 18mm 14mm 18mm !important;
+                width: 100% !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-maillard-50 text-maillard-900 font-sans min-h-screen flex flex-col selection:bg-maillard-200 selection:text-maillard-950">
+
+    <!-- 頂部導覽列（含美拉德風圖標標誌） -->
+    <header class="bg-maillard-950 text-maillard-50 shadow-sm no-print sticky top-0 z-30 border-b border-maillard-800">
+        <div class="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <!-- 參照範例圖的大地色圓角 Logo -->
+                <div class="bg-[#8b623f] w-10 h-10 rounded-xl flex items-center justify-center shadow-md border border-maillard-600/40">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        <circle cx="12" cy="13" r="2.5" stroke="currentColor" stroke-width="2" fill="#8b623f" />
+                        <path d="M12 11.5v3M11 12.5h2" stroke="currentColor" stroke-linecap="round" />
+                    </svg>
+                </div>
+                <h1 class="text-lg sm:text-xl font-bold tracking-wide text-maillard-50">執行業務所得試算系統</h1>
+            </div>
+
+            <nav class="flex bg-maillard-900 p-1 rounded-lg border border-maillard-800">
+                <button type="button" id="tab-frontend" onclick="switchTab('frontend')"
+                    class="px-4 py-1.5 rounded-md text-sm font-semibold transition bg-maillard-300 text-maillard-950 shadow-sm flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                    前台
+                </button>
+                <button type="button" id="tab-backend" onclick="switchTab('backend')"
+                    class="px-4 py-1.5 rounded-md text-sm font-semibold transition text-maillard-200 hover:text-white flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    後台
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- 全域提示 -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 no-print pointer-events-none"></div>
+
+    <!-- 後台密碼驗證 Modal -->
+    <div id="auth-modal" class="fixed inset-0 z-50 bg-maillard-950/65 backdrop-blur-sm hidden items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl shadow-xl border border-maillard-300 w-full max-w-sm overflow-hidden">
+            <div class="bg-maillard-900 px-6 py-4 flex items-center justify-between text-maillard-50">
+                <div class="flex items-center gap-2">
+                    <svg class="w-5 h-5 text-maillard-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                    <h3 class="font-bold text-base">後台驗證</h3>
+                </div>
+                <button type="button" onclick="closeAuthModal()" class="text-maillard-300 hover:text-white text-lg leading-none">&times;</button>
+            </div>
+            <form onsubmit="verifyBackendPassword(event)" class="p-6 space-y-4">
+                <div>
+                    <label for="backend-password-input" class="block text-sm font-bold text-maillard-800 mb-2">密碼</label>
+                    <input type="password" id="backend-password-input" required autocomplete="off"
+                        class="w-full rounded-lg border border-maillard-300 px-3.5 py-2.5 text-center tracking-[0.4em] text-lg font-mono focus:ring-2 focus:ring-maillard-500 focus:border-maillard-500 outline-none bg-maillard-50">
+                    <p id="auth-error-msg" class="text-xs text-red-700 mt-2 hidden">密碼錯誤，請重新輸入</p>
+                </div>
+                <div class="flex gap-2.5 pt-1">
+                    <button type="button" onclick="closeAuthModal()" class="flex-1 bg-maillard-100 hover:bg-maillard-200 text-maillard-800 font-medium py-2.5 rounded-lg transition text-sm">
+                        取消
+                    </button>
+                    <button type="submit" class="flex-1 bg-maillard-800 hover:bg-maillard-700 text-white font-bold py-2.5 rounded-lg transition text-sm">
+                        進入
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 主內容區 -->
+    <main class="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-7 no-print">
+
+        <!-- ==================== 前台：資料輸入 ==================== -->
+        <section id="view-frontend" class="bg-white rounded-2xl shadow-sm border border-maillard-200 overflow-hidden">
+            <div class="bg-gradient-to-r from-maillard-100 to-maillard-50 border-b border-maillard-200 px-6 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <div class="bg-maillard-200 p-1.5 rounded-lg text-maillard-800">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+                        </svg>
+                    </div>
+                    <h2 class="font-bold text-lg text-maillard-900">資料輸入</h2>
+                </div>
+                <span id="sync-status-pill" class="text-xs font-medium text-maillard-800 bg-white px-3 py-1 rounded-full border border-maillard-300 shadow-2xs flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>
+                    即時自動試算
+                </span>
+            </div>
+
+            <div class="p-6 space-y-6">
+                <!-- 1. 公司統編與名稱 -->
+                <div class="bg-maillard-50/90 p-4 rounded-xl border border-maillard-200 space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label class="flex items-center gap-1.5 text-xs font-bold text-maillard-800 mb-1.5">
+                                <svg class="w-4 h-4 text-maillard-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                                1. 公司統一編號 <span class="text-red-700">*</span>
+                            </label>
+                            <input type="text" id="input-tax-id" maxlength="8" placeholder="例如：24681357"
+                                class="w-full rounded-lg border border-maillard-300 px-3 py-2 text-sm font-mono tracking-wider focus:ring-2 focus:ring-maillard-500 outline-none bg-white">
+                        </div>
+                        <div>
+                            <label class="flex items-center gap-1.5 text-xs font-bold text-maillard-800 mb-1.5">
+                                <svg class="w-4 h-4 text-maillard-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                                公司行號名稱
+                            </label>
+                            <input type="text" id="input-company-name" placeholder="輸入統編自動帶出"
+                                class="w-full rounded-lg border border-maillard-300 px-3 py-2 text-sm focus:ring-2 focus:ring-maillard-500 outline-none bg-white">
+                        </div>
+                    </div>
+                    <p id="tax-id-hint" class="text-xs text-maillard-600 flex items-center gap-1">
+                        <svg class="w-3.5 h-3.5 text-maillard-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        輸入 8 碼統編將自動比對後台對照表
+                    </p>
+                </div>
+
+                <!-- 2. 案名 -->
+                <div>
+                    <label class="flex items-center gap-1.5 text-xs font-bold text-maillard-800 mb-1.5">
+                        <svg class="w-4 h-4 text-maillard-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
+                        2. 案名 <span class="text-maillard-500 font-normal">(選填)</span>
+                    </label>
+                    <input type="text" id="input-case-name" placeholder="可留空或自行輸入案名"
+                        class="w-full rounded-lg border border-maillard-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-maillard-500 outline-none bg-white">
+                </div>
+
+                <!-- 3. 金額計算與條件判斷 -->
+                <div class="border border-maillard-300 bg-maillard-50/75 rounded-xl p-5 space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-maillard-200 pb-3">
+                        <span class="flex items-center gap-1.5 text-sm font-bold text-maillard-900">
+                            <svg class="w-4 h-4 text-maillard-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                            3. 金額與代扣計算 <span class="text-red-700">*</span>
+                        </span>
+                        <!-- 放大版：總額正算 / 實付反算 -->
+                        <div class="grid grid-cols-2 gap-2 w-full sm:w-auto">
+                            <button type="button" id="mode-gross" onclick="setCalcMode('gross')"
+                                class="px-4 py-2.5 rounded-lg text-sm font-bold transition bg-maillard-700 text-white shadow-sm flex items-center justify-center gap-1">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7h6m0 0v6m0-6L12 14l-4-4-6 6"/></svg>
+                                總額正算
+                            </button>
+                            <button type="button" id="mode-net" onclick="setCalcMode('net')"
+                                class="px-4 py-2.5 rounded-lg text-sm font-bold transition bg-white text-maillard-800 border border-maillard-300 hover:bg-maillard-100 flex items-center justify-center gap-1">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 17h6m0 0v-6m0 6l-7-7-4 4-6-6"/></svg>
+                                實付反算
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 條件一 -->
+                    <div>
+                        <label class="flex items-center gap-1.5 text-xs font-bold text-maillard-800 mb-1.5">
+                            <svg class="w-4 h-4 text-maillard-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                            健保是否投保於「職業工會」？
+                        </label>
+                        <div class="grid grid-cols-2 gap-3">
+                            <label class="cursor-pointer border border-maillard-300 rounded-lg p-2.5 flex items-center gap-2 text-sm transition bg-white has-[:checked]:border-maillard-700 has-[:checked]:bg-maillard-100">
+                                <input type="radio" name="union" value="yes" class="accent-maillard-700" onchange="calculateAll()">
+                                <span class="font-bold text-maillard-900">是</span>
+                            </label>
+                            <label class="cursor-pointer border border-maillard-300 rounded-lg p-2.5 flex items-center gap-2 text-sm transition bg-white has-[:checked]:border-maillard-700 has-[:checked]:bg-maillard-100">
+                                <input type="radio" name="union" value="no" checked class="accent-maillard-700" onchange="calculateAll()">
+                                <span class="font-bold text-maillard-900">否</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- 金額輸入區 -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="flex items-center gap-1.5 text-xs font-bold text-maillard-800 mb-1.5">
+                                <svg class="w-4 h-4 text-maillard-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                介紹費總額 (元)
+                            </label>
+                            <input type="number" id="input-gross" min="0" step="1" placeholder="0"
+                                class="w-full rounded-lg border border-maillard-300 px-3.5 py-2.5 text-base font-bold text-right text-maillard-900 focus:ring-2 focus:ring-maillard-500 outline-none bg-white">
+                        </div>
+                        <div>
+                            <label class="flex items-center gap-1.5 text-xs font-bold text-maillard-800 mb-1.5">
+                                <svg class="w-4 h-4 text-maillard-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+                                實付金額 (元)
+                            </label>
+                            <input type="number" id="input-net" min="0" step="1" placeholder="0" readonly
+                                class="w-full rounded-lg border border-maillard-300 px-3.5 py-2.5 text-base font-bold text-right text-maillard-800 bg-maillard-100 focus:ring-2 focus:ring-maillard-500 outline-none">
+                        </div>
+                    </div>
+
+                    <!-- 試算明細 -->
+                    <div class="bg-white rounded-lg p-3.5 border border-maillard-200 text-xs space-y-2">
+                        <div class="flex justify-between items-center">
+                            <span class="text-maillard-700 flex items-center gap-1">
+                                <span class="w-1.5 h-1.5 rounded-full bg-maillard-400"></span>
+                                代扣二代健保 (2.11%) <span class="text-maillard-500">(投保工會或總額&le;20,000免扣)</span>
+                            </span>
+                            <span class="font-mono font-semibold text-maillard-900" id="summary-nhi">$0 (免扣)</span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-maillard-700 flex items-center gap-1">
+                                <span class="w-1.5 h-1.5 rounded-full bg-maillard-400"></span>
+                                代扣稅款 (10%) <span class="text-maillard-500">(&ge;20,001元)</span>
+                            </span>
+                            <span class="font-mono font-semibold text-maillard-900" id="summary-tax">$0 (免扣)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. 給付方式 -->
+                <div class="space-y-2.5">
+                    <label class="flex items-center gap-1.5 text-xs font-bold text-maillard-800">
+                        <svg class="w-4 h-4 text-maillard-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+                        4. 給付方式（單選必填） <span class="text-red-700">*</span>
+                    </label>
+
+                    <div class="border border-maillard-200 rounded-xl p-3 bg-maillard-50/50 has-[:checked]:border-maillard-700 has-[:checked]:bg-maillard-100/75">
+                        <label class="flex items-center gap-2 text-sm font-semibold cursor-pointer">
+                            <input type="radio" name="payMethod" value="cash" class="w-4 h-4 accent-maillard-700">
+                            <span class="flex items-center gap-1.5">
+                                <svg class="w-4 h-4 text-maillard-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                現金
+                            </span>
+                        </label>
+                        <div id="pay-cash-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pl-6 mt-2.5 hidden">
+                            <input type="number" id="pay-cash-amount" placeholder="金額 (預設實付)" class="rounded-lg border border-maillard-300 px-2.5 py-1.5 text-xs bg-white">
+                            <input type="text" id="pay-cash-date" placeholder="民國日期 (如 115/12/31)" class="rounded-lg border border-maillard-300 px-2.5 py-1.5 text-xs font-mono bg-white">
+                        </div>
+                    </div>
+
+                    <div class="border border-maillard-200 rounded-xl p-3 bg-maillard-50/50 has-[:checked]:border-maillard-700 has-[:checked]:bg-maillard-100/75">
+                        <label class="flex items-center gap-2 text-sm font-semibold cursor-pointer">
+                            <input type="radio" name="payMethod" value="cheque" class="w-4 h-4 accent-maillard-700">
+                            <span class="flex items-center gap-1.5">
+                                <svg class="w-4 h-4 text-maillard-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                                支票
+                            </span>
+                        </label>
+                        <div id="pay-cheque-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pl-6 mt-2.5 hidden">
+                            <input type="text" id="pay-cheque-no" placeholder="支票號碼" class="rounded-lg border border-maillard-300 px-2.5 py-1.5 text-xs bg-white">
+                            <input type="text" id="pay-cheque-date" placeholder="民國到期日 (如 115/12/31)" class="rounded-lg border border-maillard-300 px-2.5 py-1.5 text-xs font-mono bg-white">
+                        </div>
+                    </div>
+
+                    <div class="border border-maillard-200 rounded-xl p-3 bg-maillard-50/50 has-[:checked]:border-maillard-700 has-[:checked]:bg-maillard-100/75">
+                        <label class="flex items-center gap-2 text-sm font-semibold cursor-pointer">
+                            <input type="radio" name="payMethod" value="transfer" class="w-4 h-4 accent-maillard-700">
+                            <span class="flex items-center gap-1.5">
+                                <svg class="w-4 h-4 text-maillard-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+                                匯款
+                            </span>
+                        </label>
+                        <div id="pay-transfer-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pl-6 mt-2.5 hidden">
+                            <input type="text" id="pay-transfer-bank" placeholder="匯款銀行（含分行）" class="rounded-lg border border-maillard-300 px-2.5 py-1.5 text-xs bg-white">
+                            <input type="text" id="pay-transfer-account" placeholder="銀行帳號" class="rounded-lg border border-maillard-300 px-2.5 py-1.5 text-xs bg-white">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 5. 簽收與經手人資料 -->
+                <div class="space-y-3 pt-3 border-t border-maillard-200">
+                    <div class="flex items-center justify-between">
+                        <label class="flex items-center gap-1.5 text-xs font-bold text-maillard-800">
+                            <svg class="w-4 h-4 text-maillard-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                            5. 簽收與經手人資料
+                        </label>
+                        <span class="text-[11px] text-maillard-600 flex items-center gap-0.5">
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                            簽收人與經手人列印時皆留白供親簽
+                        </span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <input type="text" id="input-payee" placeholder="簽收人姓名" class="w-full rounded-lg border border-maillard-300 px-3.5 py-2 text-sm focus:ring-2 focus:ring-maillard-500 outline-none bg-white">
+                        <input type="text" id="input-id-number" placeholder="身分證字號" class="w-full rounded-lg border border-maillard-300 px-3.5 py-2 text-sm uppercase font-mono focus:ring-2 focus:ring-maillard-500 outline-none bg-white">
+                    </div>
+                    <input type="text" id="input-address" placeholder="戶籍地址" class="w-full rounded-lg border border-maillard-300 px-3.5 py-2 text-sm focus:ring-2 focus:ring-maillard-500 outline-none bg-white">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <input type="text" id="input-handler" placeholder="經手人姓名（僅供後台紀錄）" class="w-full rounded-lg border border-maillard-300 px-3.5 py-2 text-sm focus:ring-2 focus:ring-maillard-500 outline-none bg-white">
+                        <input type="text" id="input-receipt-date" placeholder="民國收據日期 (如 115/12/31)" title="民國收據日期" class="w-full rounded-lg border border-maillard-300 px-3.5 py-2 text-sm font-mono focus:ring-2 focus:ring-maillard-500 outline-none bg-white">
+                    </div>
+                </div>
+
+                <!-- 送出後提示條 -->
+                <div id="submitted-banner" class="hidden bg-maillard-100 border border-maillard-300 text-maillard-900 rounded-xl p-3.5 text-xs flex items-center justify-between gap-2">
+                    <span class="font-medium flex items-center gap-1.5">
+                        <svg class="w-4 h-4 text-green-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        資料已送出並紀錄至後台
+                    </span>
+                    <button type="button" onclick="window.print()" class="bg-maillard-800 hover:bg-maillard-700 text-white px-3 py-1.5 rounded-lg font-medium transition flex items-center gap-1">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                        重新列印
+                    </button>
+                </div>
+
+                <!-- 最下方送出按鈕 -->
+                <div class="flex flex-col sm:flex-row gap-3 pt-2">
+                    <button type="button" onclick="submitAndPrint()"
+                        class="flex-1 bg-maillard-800 hover:bg-maillard-700 text-white font-bold py-3.5 px-6 rounded-xl shadow transition text-base flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                        送出並列印
+                    </button>
+                    <button type="button" onclick="resetForm()"
+                        class="sm:w-32 bg-maillard-100 hover:bg-maillard-200 text-maillard-800 border border-maillard-300 font-semibold py-3.5 px-4 rounded-xl transition text-sm flex items-center justify-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                        清空重填
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 後台：僅保留 同步設定、各店回報總表、統編維護 ==================== -->
+        <section id="view-backend" class="hidden space-y-6">
+
+            <!-- 1. Google Sheets 同步設定 -->
+            <div class="bg-white rounded-xl p-5 shadow-sm border border-maillard-200 space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <div class="bg-maillard-100 p-1.5 rounded-lg text-maillard-800">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/></svg>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-maillard-900 text-sm">Google Sheets 同步設定</h3>
+                            <p class="text-xs text-maillard-600 mt-0.5">填入 Google Apps Script Web App 網址後，同仁送出時會同步寫入雲端試算表；未填寫則僅存於本機。</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="lockBackend()" class="bg-maillard-100 hover:bg-maillard-200 text-maillard-800 text-xs font-semibold px-3 py-1.5 rounded-lg border border-maillard-300 self-start sm:self-auto flex items-center gap-1">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                        鎖定登出
+                    </button>
+                </div>
+                <div class="flex flex-col sm:flex-row gap-2.5">
+                    <input type="url" id="webhook-url-input" placeholder="https://script.google.com/macros/s/xxxxx/exec"
+                        class="flex-1 rounded-lg border border-maillard-300 px-3 py-2 text-xs font-mono focus:ring-2 focus:ring-maillard-500 outline-none bg-maillard-50">
+                    <button type="button" onclick="saveWebhookUrl()" class="bg-maillard-800 hover:bg-maillard-700 text-white text-xs font-bold px-4 py-2 rounded-lg transition flex items-center gap-1 justify-center">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
+                        儲存同步網址
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. 各店回報資料收集總表 -->
+            <div class="bg-white rounded-xl shadow-sm border border-maillard-200 overflow-hidden">
+                <div class="bg-maillard-100/80 border-b border-maillard-200 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-2">
+                        <div class="bg-maillard-200 p-1.5 rounded-lg text-maillard-800">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        </div>
+                        <h2 class="font-bold text-maillard-900 text-sm">各店回報資料收集總表</h2>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 flex items-center pl-2.5">
+                                <svg class="w-3.5 h-3.5 text-maillard-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                            </span>
+                            <input type="text" id="filter-search" oninput="renderReports()" placeholder="搜尋統編、公司、案名、經手人..."
+                                class="rounded-lg border border-maillard-300 pl-8 pr-3 py-1.5 text-xs focus:ring-2 focus:ring-maillard-500 outline-none bg-white w-52">
+                        </div>
+                        <button type="button" onclick="exportCSV()" class="bg-maillard-700 hover:bg-maillard-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition flex items-center gap-1">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                            匯出 CSV
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-xs text-left border-collapse">
+                        <thead class="bg-maillard-50 text-maillard-800 font-bold border-b border-maillard-200 whitespace-nowrap">
+                            <tr>
+                                <th class="px-3 py-3">送出時間</th>
+                                <th class="px-3 py-3">統編</th>
+                                <th class="px-3 py-3">公司名稱</th>
+                                <th class="px-3 py-3">案名</th>
+                                <th class="px-3 py-3 text-right">總額</th>
+                                <th class="px-3 py-3 text-center">工會</th>
+                                <th class="px-3 py-3 text-right">二代健保</th>
+                                <th class="px-3 py-3 text-right">所得稅</th>
+                                <th class="px-3 py-3 text-right">實付</th>
+                                <th class="px-3 py-3">給付方式</th>
+                                <th class="px-3 py-3">簽收人</th>
+                                <th class="px-3 py-3">經手人</th>
+                                <th class="px-3 py-3 text-center">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="reports-tbody" class="divide-y divide-maillard-100"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 3. 統編維護 -->
+            <div class="bg-white rounded-xl shadow-sm border border-maillard-200 overflow-hidden">
+                <div class="bg-maillard-100/80 border-b border-maillard-200 px-5 py-4 flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <div class="bg-maillard-200 p-1.5 rounded-lg text-maillard-800">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                        </div>
+                        <h2 class="font-bold text-maillard-900 text-sm">公司行號統編對照表維護</h2>
+                    </div>
+                    <span class="text-xs text-maillard-600">修改後前台立即生效</span>
+                </div>
+
+                <div class="p-5 space-y-4">
+                    <form onsubmit="saveCompany(event)" class="flex flex-col sm:flex-row gap-3 bg-maillard-50 p-4 rounded-xl border border-maillard-200">
+                        <input type="text" id="comp-tax-id" maxlength="8" required placeholder="統一編號 (8碼)"
+                            class="sm:w-40 rounded-lg border border-maillard-300 px-3 py-2 text-sm font-mono focus:ring-2 focus:ring-maillard-500 outline-none bg-white">
+                        <input type="text" id="comp-name" required placeholder="公司行號完整名稱"
+                            class="flex-1 rounded-lg border border-maillard-300 px-3 py-2 text-sm focus:ring-2 focus:ring-maillard-500 outline-none bg-white">
+                        <div class="flex gap-2">
+                            <button type="submit" id="comp-submit-btn" class="bg-maillard-800 hover:bg-maillard-700 text-white text-sm font-semibold px-4 py-2 rounded-lg transition whitespace-nowrap flex items-center gap-1">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                                新增 / 更新
+                            </button>
+                            <button type="button" id="comp-cancel-btn" onclick="cancelEditCompany()" class="hidden bg-maillard-200 hover:bg-maillard-300 text-maillard-900 text-sm font-medium px-3 py-2 rounded-lg transition">
+                                取消
+                            </button>
+                        </div>
+                    </form>
+
+                    <div class="overflow-x-auto border border-maillard-200 rounded-xl">
+                        <table class="w-full text-sm text-left border-collapse">
+                            <thead class="bg-maillard-50 text-maillard-800 font-bold text-xs border-b border-maillard-200">
+                                <tr>
+                                    <th class="px-4 py-2.5 w-36">統一編號</th>
+                                    <th class="px-4 py-2.5">公司行號名稱</th>
+                                    <th class="px-4 py-2.5 w-28 text-center">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="companies-tbody" class="divide-y divide-maillard-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- 列印專用收據 -->
+    <div id="print-receipt-sheet">
+        <div class="receipt-paper text-[15px]">
+            <h2 class="text-center text-[26px] font-bold tracking-[0.2em] mb-6">
+                執行業務所得支出收據
+            </h2>
+
+            <div class="mb-3.5">
+                茲收到<span class="receipt-underline min-w-[180px]" id="prev-company"></span>支付之案名<span class="receipt-underline min-w-[200px]" id="prev-case"></span>
+            </div>
+
+            <div class="mb-5">
+                介紹費總額為新臺幣<span class="receipt-underline min-w-[220px]" id="prev-gross"></span>元整。
+            </div>
+
+            <div class="pl-6 space-y-3 mb-5 text-[14px]">
+                <div class="leading-relaxed">
+                    <span class="receipt-checkbox" id="prev-check-exempt"></span>本人確實符合二代健保<span class="underline underline-offset-4">免扣費範圍</span>（每次給付總金額在新臺幣<span class="font-bold">20,000</span>元(含)以下或健保投保於職業工會者，免扣費）
+                </div>
+                <div>
+                    <span class="receipt-checkbox" id="prev-check-nhi"></span>代扣二代健保(2.11%)新臺幣<span class="receipt-underline min-w-[170px]" id="prev-nhi"></span>元整(免扣費者無須填寫)
+                </div>
+                <div>
+                    <span class="receipt-checkbox" id="prev-check-tax"></span>代扣稅款(10%)新臺幣<span class="receipt-underline min-w-[185px]" id="prev-tax"></span>元整(總金額在新臺幣<span class="font-bold">20,001</span>元以上)
+                </div>
+            </div>
+
+            <div class="mb-6 font-bold text-[15.5px]">
+                實付金額為新臺幣<span class="receipt-underline min-w-[240px]" id="prev-net"></span>元整
+            </div>
+
+            <div class="mb-4">
+                <div class="font-bold mb-1.5">給付方式：</div>
+                <div class="space-y-2.5 pl-1 text-[14px]">
+                    <div>
+                        <span class="receipt-checkbox" id="prev-check-cash"></span>現金，金額為新臺幣<span class="receipt-underline min-w-[160px]" id="prev-cash-amount"></span>元整，日期：<span class="receipt-underline min-w-[160px]" id="prev-cash-date"></span>
+                    </div>
+                    <div>
+                        <span class="receipt-checkbox" id="prev-check-cheque"></span>支票，支票號碼<span class="receipt-underline min-w-[170px]" id="prev-cheque-no"></span>，到期日：<span class="receipt-underline min-w-[170px]" id="prev-cheque-date"></span>
+                    </div>
+                    <div>
+                        <span class="receipt-checkbox" id="prev-check-transfer"></span>匯款，匯款銀行：<span class="receipt-underline min-w-[180px]" id="prev-transfer-bank"></span>，帳號：<span class="receipt-underline min-w-[170px]" id="prev-transfer-account"></span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="space-y-2.5 mt-5 text-[14.5px]">
+                <div>
+                    簽收人：<span class="receipt-underline min-w-[180px]">&nbsp;</span>(簽章)&nbsp;身分證字號：<span class="receipt-underline min-w-[180px]" id="prev-id-number"></span>
+                </div>
+                <div>
+                    戶籍地址：<span class="receipt-underline min-w-[420px] text-left" id="prev-address"></span>
+                </div>
+            </div>
+
+            <div class="text-center text-[13px] my-5">
+                （以上資料請確認並以正楷填寫，資料務必清楚完整，謝謝）
+            </div>
+
+            <!-- 經手人固定留白供親簽 -->
+            <div class="flex justify-end mt-4 mb-5 pr-2 text-[14.5px]">
+                <div>
+                    經手人：<span class="receipt-underline min-w-[200px]">&nbsp;</span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 border-[1.5px] border-black mb-5">
+                <div class="border-r-[1.5px] border-black">
+                    <div class="text-center font-bold text-[14px] py-1.5 border-b border-black">
+                        身分證影本(正面)
+                    </div>
+                    <div class="h-44"></div>
+                </div>
+                <div>
+                    <div class="text-center font-bold text-[14px] py-1.5 border-b border-black">
+                        身分證影本(背面)
+                    </div>
+                    <div class="h-44"></div>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between px-8 text-[15px] font-medium tracking-widest mt-6">
+                <span>中&nbsp;華&nbsp;民&nbsp;國</span>
+                <span class="min-w-[48px] text-center inline-block" id="prev-roc-year">&nbsp;</span>
+                <span>年</span>
+                <span class="min-w-[40px] text-center inline-block" id="prev-roc-month">&nbsp;</span>
+                <span>月</span>
+                <span class="min-w-[40px] text-center inline-block" id="prev-roc-day">&nbsp;</span>
+                <span>日</span>
+            </div>
+        </div>
+    </div>
+
+    <footer class="text-center text-xs text-maillard-500 py-5 no-print">
+        執行業務所得試算系統
+    </footer>
+
+    <script>
+        const STORAGE_COMPANIES = 'exec_income_companies_v1';
+        const STORAGE_REPORTS   = 'exec_income_reports_v1';
+        const STORAGE_WEBHOOK   = 'exec_income_webhook_v1';
+        const BACKEND_PASSWORD  = '1026';
+
+        const DEFAULT_COMPANIES = [
+            { taxId: '24681357', name: '銀座不動產經紀有限公司' },
+            { taxId: '12345678', name: '鎏金地產開發有限公司' },
+            { taxId: '87654321', name: '鎏金不動產有限公司' },
+            { taxId: '11223344', name: '鎏金不動產經紀有限公司' },
+            { taxId: '22334455', name: '翰森不動產經紀有限公司' },
+            { taxId: '33445566', name: '聚心不動產經紀有限公司' },
+            { taxId: '44556677', name: '傑原不動產有限公司' },
+            { taxId: '55667788', name: '永薪不動產經紀有限公司' },
+            { taxId: '66778899', name: '富麗不動產經紀有限公司' },
+            { taxId: '77889900', name: '宸嘉鎏金地產有限公司' }
+        ];
+
+        let companies = [];
+        let reports = [];
+        let webhookUrl = '';
+        let calcMode = 'gross';
+        let editingTaxId = null;
+        let isBackendAuthenticated = false;
+
+        function getTodayRocDate() {
+            const now = new Date();
+            const rocYear = now.getFullYear() - 1911;
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            return `${rocYear}/${month}/${day}`;
+        }
+
+        function parseRocDate(raw) {
+            const cleaned = String(raw || '').trim().replace(/-/g, '/').replace(/\./g, '/');
+            if (!cleaned) return null;
+            const parts = cleaned.split('/').map(s => s.trim()).filter(Boolean);
+            if (parts.length !== 3) return null;
+            const year = Number(parts[0]);
+            const month = Number(parts[1]);
+            const day = Number(parts[2]);
+            if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;
+            if (year < 1 || year > 200 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+            return {
+                year,
+                month,
+                day,
+                formatted: `${year}/${String(month).padStart(2, '0')}/${String(day).padStart(2, '0')}`
+            };
+        }
+
+        function loadStorage() {
+            try {
+                const savedComp = localStorage.getItem(STORAGE_COMPANIES);
+                companies = savedComp ? JSON.parse(savedComp) : [...DEFAULT_COMPANIES];
+                if (!savedComp) localStorage.setItem(STORAGE_COMPANIES, JSON.stringify(companies));
+
+                const savedRep = localStorage.getItem(STORAGE_REPORTS);
+                reports = savedRep ? JSON.parse(savedRep) : [];
+
+                webhookUrl = localStorage.getItem(STORAGE_WEBHOOK) || '';
+            } catch (e) {
+                companies = [...DEFAULT_COMPANIES];
+                reports = [];
+                webhookUrl = '';
+            }
+            updateSyncPill();
+        }
+
+        function updateSyncPill() {
+            const pill = document.getElementById('sync-status-pill');
+            pill.innerHTML = webhookUrl 
+                ? `<span class="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>雲端同步已啟用` 
+                : `<span class="w-1.5 h-1.5 rounded-full bg-maillard-500"></span>即時自動試算`;
+        }
+
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                success: 'bg-maillard-800 text-white',
+                error: 'bg-red-800 text-white',
+                info: 'bg-maillard-950 text-maillard-50'
+            };
+            const el = document.createElement('div');
+            el.className = `px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium transition-all ${colors[type] || colors.info}`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.classList.add('opacity-0');
+                setTimeout(() => el.remove(), 250);
+            }, 2800);
+        }
+
+        function switchTab(tab) {
+            if (tab === 'backend' && !isBackendAuthenticated) {
+                openAuthModal();
+                return;
+            }
+            const frontView = document.getElementById('view-frontend');
+            const backView  = document.getElementById('view-backend');
+            const tabFront  = document.getElementById('tab-frontend');
+            const tabBack   = document.getElementById('tab-backend');
+
+            if (tab === 'frontend') {
+                frontView.classList.remove('hidden');
+                backView.classList.add('hidden');
+                tabFront.className = 'px-4 py-1.5 rounded-md text-sm font-semibold transition bg-maillard-300 text-maillard-950 shadow-sm flex items-center gap-1.5';
+                tabBack.className  = 'px-4 py-1.5 rounded-md text-sm font-semibold transition text-maillard-200 hover:text-white flex items-center gap-1.5';
+            } else {
+                frontView.classList.add('hidden');
+                backView.classList.remove('hidden');
+                tabBack.className  = 'px-4 py-1.5 rounded-md text-sm font-semibold transition bg-maillard-300 text-maillard-950 shadow-sm flex items-center gap-1.5';
+                tabFront.className = 'px-4 py-1.5 rounded-md text-sm font-semibold transition text-maillard-200 hover:text-white flex items-center gap-1.5';
+                document.getElementById('webhook-url-input').value = webhookUrl;
+                renderCompanies();
+                renderReports();
+            }
+        }
+
+        function openAuthModal() {
+            const modal = document.getElementById('auth-modal');
+            const input = document.getElementById('backend-password-input');
+            document.getElementById('auth-error-msg').classList.add('hidden');
+            input.value = '';
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => input.focus(), 50);
+        }
+
+        function closeAuthModal() {
+            const modal = document.getElementById('auth-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function verifyBackendPassword(e) {
+            e.preventDefault();
+            const input = document.getElementById('backend-password-input');
+            if (input.value === BACKEND_PASSWORD) {
+                isBackendAuthenticated = true;
+                closeAuthModal();
+                switchTab('backend');
+                showToast('已進入後台', 'success');
+            } else {
+                document.getElementById('auth-error-msg').classList.remove('hidden');
+                input.value = '';
+                input.focus();
+            }
+        }
+
+        function lockBackend() {
+            isBackendAuthenticated = false;
+            switchTab('frontend');
+            showToast('後台已鎖定', 'info');
+        }
+
+        function formatMoney(n) {
+            return Number(n || 0).toLocaleString('zh-TW');
+        }
+
+        function setCalcMode(mode) {
+            calcMode = mode;
+            const grossInput = document.getElementById('input-gross');
+            const netInput   = document.getElementById('input-net');
+            const btnGross   = document.getElementById('mode-gross');
+            const btnNet     = document.getElementById('mode-net');
+
+            if (mode === 'gross') {
+                grossInput.readOnly = false;
+                grossInput.classList.replace('bg-maillard-100', 'bg-white');
+                netInput.readOnly = true;
+                netInput.classList.replace('bg-white', 'bg-maillard-100');
+                btnGross.className = 'px-4 py-2.5 rounded-lg text-sm font-bold transition bg-maillard-700 text-white shadow-sm flex items-center justify-center gap-1';
+                btnNet.className   = 'px-4 py-2.5 rounded-lg text-sm font-bold transition bg-white text-maillard-800 border border-maillard-300 hover:bg-maillard-100 flex items-center justify-center gap-1';
+            } else {
+                grossInput.readOnly = true;
+                grossInput.classList.replace('bg-white', 'bg-maillard-100');
+                netInput.readOnly = false;
+                netInput.classList.replace('bg-maillard-100', 'bg-white');
+                btnNet.className   = 'px-4 py-2.5 rounded-lg text-sm font-bold transition bg-maillard-700 text-white shadow-sm flex items-center justify-center gap-1';
+                btnGross.className = 'px-4 py-2.5 rounded-lg text-sm font-bold transition bg-white text-maillard-800 border border-maillard-300 hover:bg-maillard-100 flex items-center justify-center gap-1';
+            }
+            calculateAll();
+        }
+
+        function computeTaxes(gross, isUnion) {
+            const g = Math.max(0, Math.round(gross || 0));
+            const nhiExempt = isUnion || g <= 20000;
+            const nhi = nhiExempt ? 0 : Math.round(g * 0.0211);
+            const taxRequired = g >= 20001;
+            const tax = taxRequired ? Math.round(g * 0.10) : 0;
+            const net = g - nhi - tax;
+            return { gross: g, nhi, tax, net, nhiExempt, taxRequired };
+        }
+
+        function solveGrossFromNet(targetNet, isUnion) {
+            targetNet = Math.max(0, Math.round(targetNet || 0));
+            if (targetNet === 0) return 0;
+            if (targetNet <= 20000 && computeTaxes(targetNet, isUnion).net === targetNet) {
+                return targetNet;
+            }
+            const approxRate = 1 - (isUnion ? 0 : 0.0211) - 0.10;
+            const guess = Math.round(targetNet / approxRate);
+            for (let g = Math.max(20001, guess - 12); g <= guess + 12; g++) {
+                if (computeTaxes(g, isUnion).net === targetNet) return g;
+            }
+            let bestG = guess, bestDiff = Infinity;
+            for (let g = Math.max(0, guess - 6); g <= guess + 6; g++) {
+                const diff = Math.abs(computeTaxes(g, isUnion).net - targetNet);
+                if (diff < bestDiff) { bestDiff = diff; bestG = g; }
+            }
+            return bestG;
+        }
+
+        function calculateAll() {
+            const isUnion = document.querySelector('input[name="union"]:checked').value === 'yes';
+            const grossInput = document.getElementById('input-gross');
+            const netInput   = document.getElementById('input-net');
+
+            let grossVal = 0;
+            if (calcMode === 'gross') {
+                grossVal = Number(grossInput.value) || 0;
+                const res = computeTaxes(grossVal, isUnion);
+                netInput.value = res.gross > 0 ? res.net : '';
+            } else {
+                const targetNet = Number(netInput.value) || 0;
+                grossVal = solveGrossFromNet(targetNet, isUnion);
+                grossInput.value = targetNet > 0 ? grossVal : '';
+            }
+
+            const result = computeTaxes(grossVal, isUnion);
+            document.getElementById('summary-nhi').textContent = result.nhi > 0 ? `- $${formatMoney(result.nhi)}` : '$0 (免扣)';
+            document.getElementById('summary-tax').textContent = result.tax > 0 ? `- $${formatMoney(result.tax)}` : '$0 (免扣)';
+
+            const cashRadio = document.querySelector('input[name="payMethod"][value="cash"]');
+            const cashAmtInput = document.getElementById('pay-cash-amount');
+            if (cashRadio && cashRadio.checked && !cashAmtInput.dataset.manual) {
+                cashAmtInput.value = result.net > 0 ? result.net : '';
+            }
+        }
+
+        function lookupTaxId() {
+            const taxId = document.getElementById('input-tax-id').value.trim();
+            const hint = document.getElementById('tax-id-hint');
+            const nameInput = document.getElementById('input-company-name');
+
+            if (taxId.length === 8) {
+                const found = companies.find(c => c.taxId === taxId);
+                if (found) {
+                    nameInput.value = found.name;
+                    hint.innerHTML = `<svg class="w-3.5 h-3.5 text-green-600 inline" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg> 已自動帶入：${found.name}`;
+                } else {
+                    hint.innerHTML = `<svg class="w-3.5 h-3.5 text-maillard-500 inline" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg> 查無此統編，請至後台新增或手動輸入名稱`;
+                }
+            } else {
+                hint.innerHTML = `<svg class="w-3.5 h-3.5 text-maillard-500 inline" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> 輸入 8 碼統編將自動比對後台對照表`;
+            }
+        }
+
+        function bindPaymentRadios() {
+            document.querySelectorAll('input[name="payMethod"]').forEach(radio => {
+                radio.addEventListener('change', (e) => {
+                    const val = e.target.value;
+                    document.getElementById('pay-cash-fields').classList.toggle('hidden', val !== 'cash');
+                    document.getElementById('pay-cheque-fields').classList.toggle('hidden', val !== 'cheque');
+                    document.getElementById('pay-transfer-fields').classList.toggle('hidden', val !== 'transfer');
+
+                    if (val === 'cash') {
+                        const netVal = document.getElementById('input-net').value;
+                        const amtEl = document.getElementById('pay-cash-amount');
+                        if (!amtEl.value && netVal) amtEl.value = netVal;
+                    }
+                });
+            });
+
+            document.getElementById('pay-cash-amount').addEventListener('input', (e) => {
+                e.target.dataset.manual = e.target.value ? '1' : '';
+            });
+        }
+
+        function populatePrintSheet(record) {
+            const calc = computeTaxes(record.gross, record.isUnion);
+
+            document.getElementById('prev-company').textContent = record.companyName;
+            document.getElementById('prev-case').textContent = record.caseName || '';
+            document.getElementById('prev-gross').textContent = formatMoney(record.gross);
+
+            const showExemptCheck = record.gross > 0 && calc.nhiExempt;
+            document.getElementById('prev-check-exempt').textContent = showExemptCheck ? '✓' : '';
+            document.getElementById('prev-check-nhi').textContent = calc.nhi > 0 ? '✓' : '';
+            document.getElementById('prev-nhi').textContent = calc.nhi > 0 ? formatMoney(calc.nhi) : '';
+            document.getElementById('prev-check-tax').textContent = calc.tax > 0 ? '✓' : '';
+            document.getElementById('prev-tax').textContent = calc.tax > 0 ? formatMoney(calc.tax) : '';
+            document.getElementById('prev-net').textContent = formatMoney(calc.net);
+
+            const isCash = record.payMethod === 'cash';
+            const isCheque = record.payMethod === 'cheque';
+            const isTransfer = record.payMethod === 'transfer';
+
+            document.getElementById('prev-check-cash').textContent = isCash ? '✓' : '';
+            document.getElementById('prev-cash-amount').textContent = isCash && record.cashAmount ? formatMoney(record.cashAmount) : '';
+            document.getElementById('prev-cash-date').textContent = isCash ? (record.cashDate || '') : '';
+
+            document.getElementById('prev-check-cheque').textContent = isCheque ? '✓' : '';
+            document.getElementById('prev-cheque-no').textContent = isCheque ? (record.chequeNo || '') : '';
+            document.getElementById('prev-cheque-date').textContent = isCheque ? (record.chequeDate || '') : '';
+
+            document.getElementById('prev-check-transfer').textContent = isTransfer ? '✓' : '';
+            document.getElementById('prev-transfer-bank').textContent = isTransfer ? (record.transferBank || '') : '';
+            document.getElementById('prev-transfer-account').textContent = isTransfer ? (record.transferAccount || '') : '';
+
+            document.getElementById('prev-id-number').textContent = record.idNumber || '';
+            document.getElementById('prev-address').textContent = record.address || '';
+
+            const roc = parseRocDate(record.receiptDate);
+            if (roc) {
+                document.getElementById('prev-roc-year').textContent = roc.year;
+                document.getElementById('prev-roc-month').textContent = roc.month;
+                document.getElementById('prev-roc-day').textContent = roc.day;
+            } else {
+                document.getElementById('prev-roc-year').innerHTML = '&nbsp;';
+                document.getElementById('prev-roc-month').innerHTML = '&nbsp;';
+                document.getElementById('prev-roc-day').innerHTML = '&nbsp;';
+            }
+        }
+
+        async function submitAndPrint() {
+            const taxId = document.getElementById('input-tax-id').value.trim();
+            const companyName = document.getElementById('input-company-name').value.trim();
+            const caseName = document.getElementById('input-case-name').value.trim();
+            const gross = Number(document.getElementById('input-gross').value) || 0;
+            const selectedPay = document.querySelector('input[name="payMethod"]:checked')?.value || '';
+
+            if (!/^\d{8}$/.test(taxId)) return showToast('請輸入 8 碼公司統一編號', 'error');
+            if (!companyName) return showToast('請輸入公司行號名稱', 'error');
+            if (gross <= 0) return showToast('請輸入大於 0 的金額', 'error');
+            if (!selectedPay) return showToast('請選擇給付方式', 'error');
+
+            const cashDateRaw = document.getElementById('pay-cash-date').value.trim();
+            const chequeDateRaw = document.getElementById('pay-cheque-date').value.trim();
+            const receiptDateRaw = document.getElementById('input-receipt-date').value.trim();
+
+            const cashRoc = cashDateRaw ? parseRocDate(cashDateRaw) : null;
+            const chequeRoc = chequeDateRaw ? parseRocDate(chequeDateRaw) : null;
+            const receiptRoc = receiptDateRaw ? parseRocDate(receiptDateRaw) : null;
+
+            if (selectedPay === 'cash' && cashDateRaw && !cashRoc) return showToast('現金日期請輸入民國年格式（如 115/12/31）', 'error');
+            if (selectedPay === 'cheque' && chequeDateRaw && !chequeRoc) return showToast('支票到期日請輸入民國年格式（如 115/12/31）', 'error');
+            if (receiptDateRaw && !receiptRoc) return showToast('收據日期請輸入民國年格式（如 115/12/31）', 'error');
+
+            const isUnion = document.querySelector('input[name="union"]:checked').value === 'yes';
+            const calc = computeTaxes(gross, isUnion);
+            const payLabelMap = { cash: '現金', cheque: '支票', transfer: '匯款' };
+            const now = new Date();
+            const timestamp = `${getTodayRocDate()} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+
+            const record = {
+                id: Date.now(),
+                timestamp,
+                taxId,
+                companyName,
+                caseName,
+                gross: calc.gross,
+                isUnion,
+                nhi: calc.nhi,
+                tax: calc.tax,
+                net: calc.net,
+                payMethod: selectedPay,
+                payMethodText: payLabelMap[selectedPay],
+                cashAmount: document.getElementById('pay-cash-amount').value,
+                cashDate: cashRoc ? cashRoc.formatted : '',
+                chequeNo: document.getElementById('pay-cheque-no').value,
+                chequeDate: chequeRoc ? chequeRoc.formatted : '',
+                transferBank: document.getElementById('pay-transfer-bank').value,
+                transferAccount: document.getElementById('pay-transfer-account').value,
+                payee: document.getElementById('input-payee').value.trim(),
+                idNumber: document.getElementById('input-id-number').value.trim().toUpperCase(),
+                address: document.getElementById('input-address').value.trim(),
+                handler: document.getElementById('input-handler').value.trim(),
+                receiptDate: receiptRoc ? receiptRoc.formatted : ''
+            };
+
+            reports.unshift(record);
+            localStorage.setItem(STORAGE_REPORTS, JSON.stringify(reports));
+            document.getElementById('submitted-banner').classList.remove('hidden');
+
+            if (webhookUrl) {
+                try {
+                    await fetch(webhookUrl, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(record)
+                    });
+                } catch (e) {
+                    console.warn('雲端同步失敗，已保留本機紀錄', e);
+                }
+            }
+
+            populatePrintSheet(record);
+            showToast('已送出，準備列印', 'success');
+            setTimeout(() => window.print(), 250);
+        }
+
+        function resetForm() {
+            ['input-tax-id','input-company-name','input-case-name','input-gross','input-net',
+             'pay-cash-amount','pay-cheque-no','pay-transfer-bank','pay-transfer-account',
+             'input-payee','input-id-number','input-address','input-handler'].forEach(id => {
+                document.getElementById(id).value = '';
+            });
+            document.getElementById('pay-cash-amount').dataset.manual = '';
+            document.querySelector('input[name="union"][value="no"]').checked = true;
+            document.querySelectorAll('input[name="payMethod"]').forEach(r => r.checked = false);
+            document.getElementById('pay-cash-fields').classList.add('hidden');
+            document.getElementById('pay-cheque-fields').classList.add('hidden');
+            document.getElementById('pay-transfer-fields').classList.add('hidden');
+            document.getElementById('submitted-banner').classList.add('hidden');
+            const rocToday = getTodayRocDate();
+            document.getElementById('pay-cash-date').value = rocToday;
+            document.getElementById('pay-cheque-date').value = rocToday;
+            document.getElementById('input-receipt-date').value = rocToday;
+            lookupTaxId();
+            calculateAll();
+        }
+
+        function saveWebhookUrl() {
+            webhookUrl = document.getElementById('webhook-url-input').value.trim();
+            localStorage.setItem(STORAGE_WEBHOOK, webhookUrl);
+            updateSyncPill();
+            showToast(webhookUrl ? '已儲存雲端同步網址' : '已清除雲端同步網址', 'success');
+        }
+
+        function renderCompanies() {
+            const tbody = document.getElementById('companies-tbody');
+            tbody.innerHTML = companies.length ? companies.map(c => `
+                <tr class="hover:bg-maillard-50">
+                    <td class="px-4 py-2.5 font-mono font-semibold text-maillard-900">${c.taxId}</td>
+                    <td class="px-4 py-2.5 text-maillard-800">${c.name}</td>
+                    <td class="px-4 py-2.5 text-center space-x-2">
+                        <button onclick="editCompany('${c.taxId}')" class="text-maillard-700 hover:underline font-medium text-xs">修改</button>
+                        <button onclick="deleteCompany('${c.taxId}')" class="text-red-700 hover:underline font-medium text-xs">刪除</button>
+                    </td>
+                </tr>
+            `).join('') : `<tr><td colspan="3" class="px-4 py-6 text-center text-maillard-500">尚無公司資料</td></tr>`;
+        }
+
+        function saveCompany(e) {
+            e.preventDefault();
+            const taxId = document.getElementById('comp-tax-id').value.trim();
+            const name  = document.getElementById('comp-name').value.trim();
+            if (!/^\d{8}$/.test(taxId)) return showToast('統一編號必須為 8 碼數字', 'error');
+            if (editingTaxId && editingTaxId !== taxId) companies = companies.filter(c => c.taxId !== editingTaxId);
+            const existing = companies.find(c => c.taxId === taxId);
+            if (existing) existing.name = name;
+            else companies.push({ taxId, name });
+            localStorage.setItem(STORAGE_COMPANIES, JSON.stringify(companies));
+            cancelEditCompany();
+            renderCompanies();
+            lookupTaxId();
+            showToast('已更新統編對照表', 'success');
+        }
+
+        function editCompany(taxId) {
+            const c = companies.find(item => item.taxId === taxId);
+            if (!c) return;
+            editingTaxId = taxId;
+            document.getElementById('comp-tax-id').value = c.taxId;
+            document.getElementById('comp-name').value = c.name;
+            document.getElementById('comp-submit-btn').textContent = '儲存修改';
+            document.getElementById('comp-cancel-btn').classList.remove('hidden');
+        }
+
+        function cancelEditCompany() {
+            editingTaxId = null;
+            document.getElementById('comp-tax-id').value = '';
+            document.getElementById('comp-name').value = '';
+            document.getElementById('comp-submit-btn').textContent = '新增 / 更新';
+            document.getElementById('comp-cancel-btn').classList.add('hidden');
+        }
+
+        function deleteCompany(taxId) {
+            companies = companies.filter(c => c.taxId !== taxId);
+            localStorage.setItem(STORAGE_COMPANIES, JSON.stringify(companies));
+            renderCompanies();
+            lookupTaxId();
+        }
+
+        function renderReports() {
+            const search = document.getElementById('filter-search').value.trim().toLowerCase();
+            const filtered = reports.filter(r => !search || [r.taxId, r.companyName, r.caseName, r.payee, r.handler].some(v => (v || '').toLowerCase().includes(search)));
+
+            const tbody = document.getElementById('reports-tbody');
+            tbody.innerHTML = filtered.length ? filtered.map(r => `
+                <tr class="hover:bg-maillard-50 whitespace-nowrap">
+                    <td class="px-3 py-2.5 text-maillard-600 font-mono">${r.timestamp}</td>
+                    <td class="px-3 py-2.5 font-mono font-semibold">${r.taxId}</td>
+                    <td class="px-3 py-2.5">${r.companyName}</td>
+                    <td class="px-3 py-2.5">${r.caseName || '-'}</td>
+                    <td class="px-3 py-2.5 text-right font-mono">${formatMoney(r.gross)}</td>
+                    <td class="px-3 py-2.5 text-center">${r.isUnion ? '是' : '否'}</td>
+                    <td class="px-3 py-2.5 text-right font-mono">${formatMoney(r.nhi)}</td>
+                    <td class="px-3 py-2.5 text-right font-mono">${formatMoney(r.tax)}</td>
+                    <td class="px-3 py-2.5 text-right font-mono font-bold">${formatMoney(r.net)}</td>
+                    <td class="px-3 py-2.5">${r.payMethodText}</td>
+                    <td class="px-3 py-2.5">${r.payee || '-'}</td>
+                    <td class="px-3 py-2.5">${r.handler || '-'}</td>
+                    <td class="px-3 py-2.5 text-center space-x-2">
+                        <button onclick="reprintRecord(${r.id})" class="text-maillard-800 hover:underline font-medium">列印</button>
+                        <button onclick="deleteReport(${r.id})" class="text-red-700 hover:underline">刪除</button>
+                    </td>
+                </tr>
+            `).join('') : `<tr><td colspan="13" class="px-4 py-8 text-center text-maillard-500">尚無回報紀錄</td></tr>`;
+        }
+
+        function reprintRecord(id) {
+            const r = reports.find(item => item.id === id);
+            if (!r) return;
+            populatePrintSheet(r);
+            window.print();
+        }
+
+        function deleteReport(id) {
+            reports = reports.filter(r => r.id !== id);
+            localStorage.setItem(STORAGE_REPORTS, JSON.stringify(reports));
+            renderReports();
+        }
+
+        function exportCSV() {
+            if (!reports.length) return showToast('目前沒有資料可匯出', 'error');
+            const headers = ['送出時間','統編','公司名稱','案名','介紹費總額','投保工會','二代健保','所得稅','實付金額','給付方式','現金日期','支票到期日','收據日期','簽收人','身分證字號','戶籍地址','經手人'];
+            const rows = reports.map(r => [
+                r.timestamp, r.taxId, r.companyName, r.caseName, r.gross,
+                r.isUnion ? '是' : '否', r.nhi, r.tax, r.net, r.payMethodText,
+                r.cashDate, r.chequeDate, r.receiptDate,
+                r.payee, r.idNumber, r.address, r.handler
+            ].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
+            const blob = new Blob(['\uFEFF' + [headers.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `執行業務所得統計_${getTodayRocDate().replace(/\//g,'')}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadStorage();
+            bindPaymentRadios();
+            document.getElementById('input-tax-id').addEventListener('input', lookupTaxId);
+            document.getElementById('input-gross').addEventListener('input', calculateAll);
+            document.getElementById('input-net').addEventListener('input', calculateAll);
+
+            const rocToday = getTodayRocDate();
+            document.getElementById('pay-cash-date').value = rocToday;
+            document.getElementById('pay-cheque-date').value = rocToday;
+            document.getElementById('input-receipt-date').value = rocToday;
+            calculateAll();
+        });
+    </script>
+</body>
+</html>
