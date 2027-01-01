@@ -770,7 +770,13 @@
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                 body: JSON.stringify(payload)
             });
-            return await r.json();
+            const text = await r.text();
+            try {
+                return JSON.parse(text);
+            } catch (e) {
+                console.error('伺服器回傳非 JSON 內容：', text);
+                throw new Error('雲端伺服器回傳格式異常，請確認 Apps Script 部署設定');
+            }
         }
 
         async function verifyBackendPassword(e) {
@@ -1094,7 +1100,7 @@
             e.preventDefault();
             const taxId = document.getElementById('comp-tax-id').value.trim();
             const name = document.getElementById('comp-name').value.trim();
-            if (!/^\\d{8}$/.test(taxId)) return showToast('統一編號必須為 8 碼數字', 'error');
+            if (!/^\d{8}$/.test(taxId)) return showToast('統一編號必須為 8 碼數字', 'error');
             try {
                 const d = await cloudPost({ action: 'saveCompany', token: adminToken, company: { taxId, name } });
                 if (!d.success) throw new Error(d.error);
